@@ -1,0 +1,115 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function userDocPath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+
+    function cohortDocPath() {
+      return /databases/$(database)/documents/app_config/cohort;
+    }
+
+    function isAdmin() {
+      return isSignedIn()
+        && exists(userDocPath(request.auth.uid))
+        && get(userDocPath(request.auth.uid)).data.role == 'admin'
+        && get(userDocPath(request.auth.uid)).data.isActive == true;
+    }
+
+    function isSelf(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isActiveMember() {
+      return isSignedIn()
+        && exists(userDocPath(request.auth.uid))
+        && get(userDocPath(request.auth.uid)).data.isActive == true;
+    }
+
+    function isEmailAllowedInCohort() {
+      return !exists(cohortDocPath())
+        || get(cohortDocPath()).data.restrictByEmail != true
+        || (
+          request.auth.token.email != null
+          && ('allowedEmails' in get(cohortDocPath()).data)
+          && request.auth.token.email.lower() in get(cohortDocPath()).data.allowedEmails
+        );
+    }
+
+    // Cohort configuration document: app_config/cohort
+    match /app_config/cohort {
+      // Signed-in users can read cohort config for sign-up & squad name.
+      allow get: if isSignedIn();
+      allow list: if false;
+
+      // First signed-in user can create app_config/cohort once alongside their admin profile.
+      allow create: if isSignedIn()
+        && !exists(cohortDocPath())
+        && existsAfter(userDocPath(request.auth.uid))
+        && request.resource.data.memberCount == 1
+        && request.resource.data.maxMembers >= 1;
+
+      // Admins can update cohort settings; allowed new members can increment memberCount by 1 on join.
+      allow update: if isAdmin() || (
+        isSignedIn()
+        && isEmailAllowedInCohort()
+        && !exists(userDocPath(request.auth.uid))
+        && existsAfter(userDocPath(request.auth.uid))
+        && resource.data.isRegistrationOpen == true
+        && resource.data.memberCount < resource.data.maxMembers
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberCount'])
+        && request.resource.data.memberCount == resource.data.memberCount + 1
+      );
+
+      allow delete: if false;
+    }
+
+    // Cohort member profiles: users/{userId}
+    match /users/{userId} {
+      // Cohort-wide read access for approved/active members; self-read allowed for gate check.
+      allow read: if isSelf(userId) || isAdmin() || (isSignedIn() && isEmailAllowedInCohort());
+
+      // New user creation via first-admin setup or invite-code join transaction (must pass email allowlist).
+      allow create: if isSelf(userId)
+        && isEmailAllowedInCohort()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.isActive == true
+        && existsAfter(cohortDocPath())
+        && (
+          (getAfter(cohortDocPath()).data.memberCount == 1
+            && request.resource.data.role == 'admin')
+          ||
+          (getAfter(cohortDocPath()).data.memberCount > 1
+            && request.resource.data.role == 'member')
+        );
+
+      // Members can update their own stats/profile if email remains allowed; admins can update any member.
+      allow update: if isAdmin() || (
+        isSelf(userId)
+        && isEmailAllowedInCohort()
+        && resource.data.isActive == true
+        && request.resource.data.role == resource.data.role
+        && request.resource.data.isActive == resource.data.isActive
+        && request.resource.data.uid == resource.data.uid
+      );
+
+      allow delete: if isAdmin();
+
+      // Subcollection 2A: solved_questions
+      match /solved_questions/{questionId} {
+        allow read: if isAdmin() || ((isActiveMember() || isSelf(userId)) && isEmailAllowedInCohort());
+        allow create, update, delete: if isSelf(userId) && isActiveMember() && isEmailAllowedInCohort();
+      }
+
+      // Subcollection 2B: saved_checklist
+      match /saved_checklist/{itemId} {
+        allow read, create, update, delete: if isSelf(userId) && (isAdmin() || isEmailAllowedInCohort());
+      }
+    }
+  }
+}
