@@ -301,12 +301,25 @@ class _MemberProfileSheetState extends ConsumerState<MemberProfileSheet> {
                       ),
                     ),
                     const SizedBox(height: 4),
-                    Text(
-                      'STUDY PLAN: ${member.checklistPendingCount}  •  LAST AC: ${member.lastSolvedDate ?? "NEVER"}',
-                      style: AppTheme.mono(
-                        color: n.textSecondary,
-                        fontSize: 11,
-                      ),
+                    Builder(
+                      builder: (_) {
+                        final assignments =
+                            ref.watch(cohortAssignmentsProvider).valueOrNull ??
+                                const [];
+                        final assigned = assignments
+                            .where((a) => a.isAssignedTo(member.uid))
+                            .toList();
+                        final doneCount = assigned
+                            .where((a) => a.isCompletedBy(member.uid))
+                            .length;
+                        return Text(
+                          'COHORT PLAN: $doneCount/${assigned.length} DONE  •  LAST AC: ${member.lastSolvedDate ?? "NEVER"}',
+                          style: AppTheme.mono(
+                            color: n.textSecondary,
+                            fontSize: 11,
+                          ),
+                        );
+                      },
                     ),
                     if (member.uid != currentUid) ...[
                       const SizedBox(height: 12),
