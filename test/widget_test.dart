@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:leettrack/main.dart';
+import 'package:leettrack/models/cohort_assignment.dart';
 import 'package:leettrack/models/cohort_config.dart';
 import 'package:leettrack/screens/auth_screen.dart';
 import 'package:leettrack/services/leetcode_lookup_service.dart';
@@ -177,5 +178,45 @@ void main() {
     expect(restricted.isEmailAllowed('BOB@EXAMPLE.COM '), isTrue);
     expect(restricted.isEmailAllowed('intruder@gmail.com'), isFalse);
     expect(restricted.isEmailAllowed(null), isFalse);
+  });
+
+  test('CohortAssignment handles targeted vs all-member targeting & progress',
+      () {
+    final activeUids = ['u1', 'u2', 'u3'];
+    final allTask = CohortAssignment.fromMap({
+      'questionNumber': '1',
+      'title': 'Two Sum',
+      'difficulty': 'Easy',
+      'isForAll': true,
+      'assignedToUids': <String>[],
+      'completedByUids': ['u1', 'u3'],
+      'createdByUid': 'u1',
+      'createdByName': 'Mohit',
+    }, id: 'a1');
+
+    expect(allTask.displayTitle, '1. Two Sum');
+    expect(allTask.isAssignedTo('u2'), isTrue);
+    expect(allTask.completedCountFor(activeUids), 2);
+    expect(allTask.pendingCountFor(activeUids), 1);
+
+    final targeted = CohortAssignment.fromMap({
+      'questionNumber': '146',
+      'title': 'LRU Cache',
+      'difficulty': 'Medium',
+      'isForAll': false,
+      'assignedToUids': ['u1', 'u2'],
+      'completedByUids': ['u1'],
+      'dueDateKey': '2020-01-01',
+      'createdByUid': 'u1',
+      'createdByName': 'Mohit',
+    }, id: 'a2');
+
+    expect(targeted.isAssignedTo('u2'), isTrue);
+    expect(targeted.isAssignedTo('u3'), isFalse);
+    expect(targeted.isCompletedBy('u1'), isTrue);
+    expect(targeted.isCompletedBy('u2'), isFalse);
+    expect(targeted.completedCountFor(activeUids), 1);
+    expect(targeted.pendingCountFor(activeUids), 1);
+    expect(targeted.isOverdue, isTrue);
   });
 }

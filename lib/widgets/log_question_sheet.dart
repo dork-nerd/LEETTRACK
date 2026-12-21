@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/checklist_item.dart';
+import '../models/cohort_assignment.dart';
 import '../providers/app_providers.dart';
 import '../services/leetcode_lookup_service.dart';
 import '../theme/app_theme.dart';
@@ -18,15 +19,18 @@ class LogQuestionSheet extends ConsumerStatefulWidget {
     super.key,
     required this.uid,
     this.fromChecklistItem,
+    this.fromCohortAssignment,
   });
 
   final String uid;
   final ChecklistItem? fromChecklistItem;
+  final CohortAssignment? fromCohortAssignment;
 
   static Future<bool?> show(
     BuildContext context, {
     required String uid,
     ChecklistItem? fromChecklistItem,
+    CohortAssignment? fromCohortAssignment,
   }) async {
     try {
       return await showModalBottomSheet<bool>(
@@ -36,6 +40,7 @@ class LogQuestionSheet extends ConsumerStatefulWidget {
         builder: (_) => LogQuestionSheet(
           uid: uid,
           fromChecklistItem: fromChecklistItem,
+          fromCohortAssignment: fromCohortAssignment,
         ),
       );
     } finally {
@@ -64,8 +69,11 @@ class _LogQuestionSheetState extends ConsumerState<LogQuestionSheet> {
   void initState() {
     super.initState();
     final item = widget.fromChecklistItem;
+    final assignment = widget.fromCohortAssignment;
     String initialNumber = '';
-    if (item != null) {
+    if (assignment != null && assignment.questionNumber.isNotEmpty) {
+      initialNumber = assignment.questionNumber;
+    } else if (item != null) {
       final match = RegExp(r'^(\d+)\.\s*(.+)$').firstMatch(item.title.trim());
       if (match != null) {
         initialNumber = match.group(1) ?? '';
@@ -184,6 +192,7 @@ class _LogQuestionSheetState extends ConsumerState<LogQuestionSheet> {
             notes: _notesController.text,
             solvedDate: _selectedDate,
             checklistItemIdToComplete: widget.fromChecklistItem?.id,
+            cohortAssignmentIdToComplete: widget.fromCohortAssignment?.id,
           );
       if (mounted) {
         FocusManager.instance.primaryFocus?.unfocus();
@@ -249,7 +258,8 @@ class _LogQuestionSheetState extends ConsumerState<LogQuestionSheet> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          widget.fromChecklistItem != null
+                          widget.fromChecklistItem != null ||
+                                  widget.fromCohortAssignment != null
                               ? 'COMPLETE PROBLEM'
                               : 'LOG SUBMISSION',
                           style: AppTheme.pixelDisplay(

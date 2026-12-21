@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/checklist_item.dart';
+import '../models/cohort_assignment.dart';
 import '../models/cohort_config.dart';
 import '../models/solved_question.dart';
 import '../models/user_profile.dart';
@@ -112,4 +113,11 @@ final myChecklistProvider = StreamProvider<List<ChecklistItem>>((ref) {
   final user = authAsync.valueOrNull;
   if (user == null) return Stream.value(const []);
   return ref.watch(firebaseServiceProvider).watchChecklist(user.uid);
+});
+
+/// Single collection stream for the combined cohort study plan.
+final cohortAssignmentsProvider = StreamProvider<List<CohortAssignment>>((ref) {
+  final authAsync = ref.watch(authStateProvider);
+  if (authAsync.valueOrNull == null) return Stream.value(const []);
+  return ref.watch(firebaseServiceProvider).watchCohortAssignments();
 });

@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:google_sign_in/google_sign_in.dart';
 
 import '../models/checklist_item.dart';
+import '../models/cohort_assignment.dart';
 import '../models/cohort_config.dart';
 import '../models/solved_question.dart';
 import '../models/user_profile.dart';
@@ -47,6 +48,9 @@ class FirebaseService {
 
   CollectionReference<Map<String, dynamic>> _checklistRef(String uid) =>
       _userDoc(uid).collection('saved_checklist');
+
+  CollectionReference<Map<String, dynamic>> get _assignmentsRef =>
+      _db.collection('cohort_assignments');
 
   Stream<User?> authStateChanges() => _auth.authStateChanges();
 
@@ -403,6 +407,13 @@ class FirebaseService {
         .map((snap) => snap.docs.map(ChecklistItem.fromDoc).toList());
   }
 
+  Stream<List<CohortAssignment>> watchCohortAssignments() {
+    return _assignmentsRef
+        .orderBy('createdAt', descending: true)
+        .snapshots()
+        .map((snap) => snap.docs.map(CohortAssignment.fromDoc).toList());
+  }
+
   Future<void> logSolvedQuestion({
     required String uid,
     required String title,
@@ -413,6 +424,7 @@ class FirebaseService {
     String? notes,
     required DateTime solvedDate,
     String? checklistItemIdToComplete,
+    String? cohortAssignmentIdToComplete,
   }) async {
     final normalizedDateKey = WeekHelper.toDateKey(solvedDate);
     final existingSnap = await _solvedRef(uid).get();
@@ -440,6 +452,12 @@ class FirebaseService {
       if (checklistItemIdToComplete != null) {
         checklistSnap =
             await tx.get(_checklistRef(uid).doc(checklistItemIdToComplete));
+      }
+
+      DocumentSnapshot<Map<String, dynamic>>? assignmentSnap;
+      if (cohortAssignmentIdToComplete != null) {
+        assignmentSnap =
+            await tx.get(_assignmentsRef.doc(cohortAssignmentIdToComplete));
       }
 
       var easy = user.easyCount;
@@ -474,6 +492,12 @@ class FirebaseService {
           pendingCount = pendingCount > 0 ? pendingCount - 1 : 0;
         }
         tx.update(checklistSnap.reference, {'isCompleted': true});
+      }
+
+      if (assignmentSnap != null && assignmentSnap.exists) {
+        tx.update(assignmentSnap.reference, {
+          'completedByUids': FieldValue.arrayUnion([uid]),
+        });
       }
 
       final newQuestionRef = _solvedRef(uid).doc();
@@ -723,6 +747,99 @@ class FirebaseService {
     final code = InviteCodeGenerator.generate();
     await _cohortRef.update({'inviteCode': code});
     return code;
+  }
+
+  // --- Combined Cohort Study Plan Operations ---
+
+  Future<void> createCohortAssignment({
+    required String questionNumber,
+    required String title,
+    required String difficulty,
+    String? url,
+    List<String> topics = const [],
+    String? note,
+    required bool isForAll,
+    List<String> assignedToUids = const [],
+    String? dueDateKey,
+    required String createdByUid,
+    required String createdByName,
+  }) async {
+    final normalizedUids = isForAll
+        ? const <String>[]
+        : assignedToUids.where((e) => e.trim().isNotEmpty).toSet().toList();
+    if (!isForAll && normalizedUids.isEmpty) {
+      throw const LeetTrackException(
+        'Select at least one member or choose All Members.',
+      );
+    }
+
+    await _assignmentsRef.add({
+      'questionNumber': questionNumber.trim(),
+      'title': title.trim(),
+      'difficulty': difficulty,
+      'url': url?.trim().isNotEmpty == true ? url!.trim() : null,
+      'topics': topics,
+      'note': note?.trim().isNotEmpty == true ? note!.trim() : null,
+      'isForAll': isForAll,
+      'assignedToUids': normalizedUids,
+      'completedByUids': const <String>[],
+      'dueDateKey':
+          dueDateKey?.trim().isNotEmpty == true ? dueDateKey!.trim() : null,
+      'createdByUid': createdByUid,
+      'createdByName': createdByName,
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  Future<void> updateCohortAssignment({
+    required String assignmentId,
+    required String questionNumber,
+    required String title,
+    required String difficulty,
+    String? url,
+    List<String> topics = const [],
+    String? note,
+    required bool isForAll,
+    List<String> assignedToUids = const [],
+    String? dueDateKey,
+  }) async {
+    final normalizedUids = isForAll
+        ? const <String>[]
+        : assignedToUids.where((e) => e.trim().isNotEmpty).toSet().toList();
+    if (!isForAll && normalizedUids.isEmpty) {
+      throw const LeetTrackException(
+        'Select at least one member or choose All Members.',
+      );
+    }
+
+    await _assignmentsRef.doc(assignmentId).update({
+      'questionNumber': questionNumber.trim(),
+      'title': title.trim(),
+      'difficulty': difficulty,
+      'url': url?.trim().isNotEmpty == true ? url!.trim() : null,
+      'topics': topics,
+      'note': note?.trim().isNotEmpty == true ? note!.trim() : null,
+      'isForAll': isForAll,
+      'assignedToUids': normalizedUids,
+      'dueDateKey':
+          dueDateKey?.trim().isNotEmpty == true ? dueDateKey!.trim() : null,
+    });
+  }
+
+  Future<void> deleteCohortAssignment(String assignmentId) async {
+    await _assignmentsRef.doc(assignmentId).delete();
+  }
+
+  Future<void> toggleCohortAssignmentCompletion({
+    required String assignmentId,
+    required String uid,
+    required bool isCompleted,
+  }) async {
+    await _assignmentsRef.doc(assignmentId).update({
+      'completedByUids': isCompleted
+          ? FieldValue.arrayUnion([uid])
+          : FieldValue.arrayRemove([uid]),
+    });
   }
 
   static final RegExp _emailRegex = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');

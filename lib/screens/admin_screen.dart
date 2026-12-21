@@ -8,6 +8,7 @@ import '../providers/app_providers.dart';
 import '../services/firebase_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/report_formatter.dart';
+import '../widgets/cohort_plan_section.dart';
 import '../widgets/leetcode_badges.dart';
 import '../widgets/leetcode_card.dart';
 import '../widgets/member_profile_sheet.dart';
@@ -596,6 +597,14 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
                             ),
                           ],
                         ),
+                ),
+              ),
+              const SizedBox(height: 18),
+              NothingSlideIn(
+                delayMs: 80,
+                child: CohortPlanAdminSection(
+                  activeMembers: activeMembers,
+                  adminProfile: ref.watch(currentUserProfileProvider).valueOrNull,
                 ),
               ),
               const SizedBox(height: 18),
