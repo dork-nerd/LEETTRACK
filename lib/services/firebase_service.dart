@@ -3,7 +3,6 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:google_sign_in/google_sign_in.dart';
 
-import '../models/checklist_item.dart';
 import '../models/cohort_assignment.dart';
 import '../models/cohort_config.dart';
 import '../models/solved_question.dart';
@@ -45,9 +44,6 @@ class FirebaseService {
 
   CollectionReference<Map<String, dynamic>> _solvedRef(String uid) =>
       _userDoc(uid).collection('solved_questions');
-
-  CollectionReference<Map<String, dynamic>> _checklistRef(String uid) =>
-      _userDoc(uid).collection('saved_checklist');
 
   CollectionReference<Map<String, dynamic>> get _assignmentsRef =>
       _db.collection('cohort_assignments');
@@ -400,13 +396,6 @@ class FirebaseService {
         );
   }
 
-  Stream<List<ChecklistItem>> watchChecklist(String uid) {
-    return _checklistRef(uid)
-        .orderBy('addedAt', descending: true)
-        .snapshots()
-        .map((snap) => snap.docs.map(ChecklistItem.fromDoc).toList());
-  }
-
   Stream<List<CohortAssignment>> watchCohortAssignments() {
     return _assignmentsRef
         .orderBy('createdAt', descending: true)
@@ -423,7 +412,6 @@ class FirebaseService {
     String? url,
     String? notes,
     required DateTime solvedDate,
-    String? checklistItemIdToComplete,
     String? cohortAssignmentIdToComplete,
   }) async {
     final normalizedDateKey = WeekHelper.toDateKey(solvedDate);
@@ -447,12 +435,6 @@ class FirebaseService {
         return 'User profile does not exist.';
       }
       final user = UserProfile.fromDoc(userSnap);
-
-      DocumentSnapshot<Map<String, dynamic>>? checklistSnap;
-      if (checklistItemIdToComplete != null) {
-        checklistSnap =
-            await tx.get(_checklistRef(uid).doc(checklistItemIdToComplete));
-      }
 
       DocumentSnapshot<Map<String, dynamic>>? assignmentSnap;
       if (cohortAssignmentIdToComplete != null) {
@@ -483,15 +465,6 @@ class FirebaseService {
       if (solvedWeekKey == currentWeekKey) {
         weeklyCount += 1;
         weeklyDaily[solvedWeekday] = (weeklyDaily[solvedWeekday] ?? 0) + 1;
-      }
-
-      var pendingCount = user.checklistPendingCount;
-      if (checklistSnap != null && checklistSnap.exists) {
-        final item = ChecklistItem.fromDoc(checklistSnap);
-        if (!item.isCompleted) {
-          pendingCount = pendingCount > 0 ? pendingCount - 1 : 0;
-        }
-        tx.update(checklistSnap.reference, {'isCompleted': true});
       }
 
       if (assignmentSnap != null && assignmentSnap.exists) {
@@ -527,7 +500,6 @@ class FirebaseService {
         'weeklyKey': currentWeekKey,
         'weeklyCount': weeklyCount,
         'weeklyDailyCounts': weeklyDaily,
-        'checklistPendingCount': pendingCount,
       });
       return null;
     });
@@ -600,91 +572,6 @@ class FirebaseService {
         'weeklyCount': weeklyCount,
         'weeklyDailyCounts': weeklyDaily,
       });
-    });
-  }
-
-  Future<void> addChecklistItem({
-    required String uid,
-    required String title,
-    required String difficulty,
-    String? url,
-    String? tag,
-  }) async {
-    final txError = await _db.runTransaction<String?>((tx) async {
-      final userSnap = await tx.get(_userDoc(uid));
-      if (!userSnap.exists) {
-        return 'User profile not found.';
-      }
-      final newItemRef = _checklistRef(uid).doc();
-      tx.set(newItemRef, {
-        'title': title.trim(),
-        'difficulty': difficulty,
-        'url': url?.trim().isNotEmpty == true ? url!.trim() : null,
-        'tag': tag?.trim().isNotEmpty == true ? tag!.trim() : null,
-        'isCompleted': false,
-        'addedAt': FieldValue.serverTimestamp(),
-      });
-      tx.update(_userDoc(uid), {
-        'checklistPendingCount': FieldValue.increment(1),
-      });
-      return null;
-    });
-    if (txError != null) {
-      throw LeetTrackException(txError);
-    }
-  }
-
-  Future<void> updateChecklistItem({
-    required String uid,
-    required ChecklistItem item,
-  }) async {
-    await _checklistRef(uid).doc(item.id).update({
-      'title': item.title.trim(),
-      'difficulty': item.difficulty,
-      'url': item.url?.trim().isNotEmpty == true ? item.url!.trim() : null,
-      'tag': item.tag?.trim().isNotEmpty == true ? item.tag!.trim() : null,
-    });
-  }
-
-  Future<void> toggleChecklistCompletion({
-    required String uid,
-    required ChecklistItem item,
-    required bool isCompleted,
-  }) async {
-    if (item.isCompleted == isCompleted) return;
-    await _db.runTransaction((tx) async {
-      final userSnap = await tx.get(_userDoc(uid));
-      if (!userSnap.exists) return;
-      final user = UserProfile.fromDoc(userSnap);
-      var pending = user.checklistPendingCount;
-      if (isCompleted) {
-        pending = pending > 0 ? pending - 1 : 0;
-      } else {
-        pending += 1;
-      }
-      tx.update(_checklistRef(uid).doc(item.id), {'isCompleted': isCompleted});
-      tx.update(_userDoc(uid), {'checklistPendingCount': pending});
-    });
-  }
-
-  Future<void> deleteChecklistItem({
-    required String uid,
-    required ChecklistItem item,
-  }) async {
-    await _db.runTransaction((tx) async {
-      final userSnap = await tx.get(_userDoc(uid));
-      final itemSnap = await tx.get(_checklistRef(uid).doc(item.id));
-      if (!itemSnap.exists) return;
-      final current = ChecklistItem.fromDoc(itemSnap);
-      tx.delete(itemSnap.reference);
-
-      if (userSnap.exists && !current.isCompleted) {
-        final user = UserProfile.fromDoc(userSnap);
-        final pending = user.checklistPendingCount > 0
-            ? user.checklistPendingCount - 1
-            : 0;
-        tx.update(_userDoc(uid), {'checklistPendingCount': pending});
-      }
     });
   }
 
