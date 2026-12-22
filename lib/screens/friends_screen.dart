@@ -371,9 +371,9 @@ class _RankingRow extends StatelessWidget {
                           ),
                         ),
                       ),
-                      if (member.isAdmin) ...[
+                      if (member.hasConsoleAccess) ...[
                         const SizedBox(width: 6),
-                        const LeetAdminBadge(),
+                        LeetRoleBadge(role: member.role),
                       ],
                     ],
                   ),

@@ -599,20 +599,55 @@ class FirebaseService {
     await _userDoc(uid).update({'leetcodeHandle': handle});
   }
 
-  // --- Admin Operations ---
+  // --- Lead (Admin) Operations ---
 
   Future<void> updateMemberRole({
     required String targetUid,
     required String newRole,
   }) async {
+    if (newRole == 'colead') {
+      await assignCoLead(targetUid: targetUid);
+      return;
+    }
     await _userDoc(targetUid).update({'role': newRole});
+  }
+
+  /// Atomically assigns [targetUid] as the single Co-Lead and demotes any
+  /// existing Co-Lead back to `'member'` so at most one Co-Lead exists at a time.
+  Future<String?> assignCoLead({required String targetUid}) async {
+    final existingCoLeads =
+        await _usersRef.where('role', isEqualTo: 'colead').get();
+
+    String? replacedName;
+    final batch = _db.batch();
+    for (final doc in existingCoLeads.docs) {
+      if (doc.id == targetUid) continue;
+      final data = doc.data();
+      replacedName ??= (data['username'] as String?) ?? 'Previous Co-Lead';
+      batch.update(doc.reference, {'role': 'member'});
+    }
+    batch.update(_userDoc(targetUid), {'role': 'colead'});
+    await batch.commit();
+    return replacedName;
+  }
+
+  Future<void> removeCoLead({required String targetUid}) async {
+    await _userDoc(targetUid).update({'role': 'member'});
   }
 
   Future<void> setMemberActive({
     required String targetUid,
     required bool isActive,
   }) async {
-    await _userDoc(targetUid).update({'isActive': isActive});
+    final updates = <String, dynamic>{'isActive': isActive};
+    if (!isActive) {
+      // Deactivating a Co-Lead frees up the single Co-Lead slot.
+      final snap = await _userDoc(targetUid).get();
+      if (snap.exists && snap.data()?['role'] == 'colead') {
+        updates['role'] = 'member';
+      }
+    }
+    await _userDoc(targetUid).update(updates);
   }
 
   Future<void> updateCohortSettings({

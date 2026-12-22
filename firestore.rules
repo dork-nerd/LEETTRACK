@@ -21,6 +21,13 @@ service cloud.firestore {
         && get(userDocPath(request.auth.uid)).data.isActive == true;
     }
 
+    function isCoLead() {
+      return isSignedIn()
+        && exists(userDocPath(request.auth.uid))
+        && get(userDocPath(request.auth.uid)).data.role == 'colead'
+        && get(userDocPath(request.auth.uid)).data.isActive == true;
+    }
+
     function isSelf(userId) {
       return isSignedIn() && request.auth.uid == userId;
     }
@@ -136,7 +143,7 @@ service cloud.firestore {
           );
       }
 
-      allow read: if isAdmin() || (isActiveMember() && isEmailAllowedInCohort());
+      allow read: if isAdmin() || isCoLead() || (isActiveMember() && isEmailAllowedInCohort());
       allow create, delete: if isAdmin();
       allow update: if isAdmin() || isOnlyTogglingOwnCompletion();
     }

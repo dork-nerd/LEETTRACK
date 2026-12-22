@@ -154,9 +154,9 @@ class ProfileScreen extends ConsumerWidget {
                                     ),
                                   ),
                                 ),
-                                if (profile.isAdmin) ...[
+                                if (profile.hasConsoleAccess) ...[
                                   const SizedBox(width: 8),
-                                  const LeetAdminBadge(),
+                                  LeetRoleBadge(role: profile.role),
                                 ],
                               ],
                             ),

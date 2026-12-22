@@ -19,10 +19,13 @@ class CohortPlanAdminSection extends ConsumerStatefulWidget {
     super.key,
     required this.activeMembers,
     required this.adminProfile,
+    this.canManage = true,
   });
 
   final List<UserProfile> activeMembers;
   final UserProfile? adminProfile;
+  /// Only Lead (`isAdmin`) can assign, edit, or delete cohort problems.
+  final bool canManage;
 
   @override
   ConsumerState<CohortPlanAdminSection> createState() =>
@@ -258,15 +261,17 @@ class _CohortPlanAdminSectionState
                 count: assignmentsAsync.valueOrNull?.length,
               ),
             ),
-            NothingPillButton(
-              label: 'ASSIGN',
-              icon: Icons.add_rounded,
-              variant: NothingPillVariant.accent,
-              expand: false,
-              height: 36,
-              fontSize: 10.5,
-              onPressed: widget.adminProfile == null ? null : () => _openEditor(),
-            ),
+            if (widget.canManage)
+              NothingPillButton(
+                label: 'ASSIGN',
+                icon: Icons.add_rounded,
+                variant: NothingPillVariant.accent,
+                expand: false,
+                height: 36,
+                fontSize: 10.5,
+                onPressed:
+                    widget.adminProfile == null ? null : () => _openEditor(),
+              ),
           ],
         ),
         const SizedBox(height: 8),
@@ -329,7 +334,9 @@ class _CohortPlanAdminSectionState
                       ? 'No Assigned Problems'
                       : 'No Matching Assignments',
                   subtitle: assignments.isEmpty
-                      ? 'Tap ASSIGN to give different LeetCode problems to specific members or the whole squad.'
+                      ? (widget.canManage
+                          ? 'Tap ASSIGN to give different LeetCode problems to specific members or the whole squad.'
+                          : 'No cohort problems have been assigned by the Lead yet.')
                       : 'Try another filter chip above.',
                 ),
               );
@@ -530,26 +537,28 @@ class _CohortPlanAdminSectionState
                                   }
                                 },
                               ),
-                            IconButton(
-                              tooltip: 'Edit Assignment',
-                              visualDensity: VisualDensity.compact,
-                              icon: Icon(
-                                Icons.edit_outlined,
-                                size: 16,
-                                color: n.textSecondary,
+                            if (widget.canManage) ...[
+                              IconButton(
+                                tooltip: 'Edit Assignment',
+                                visualDensity: VisualDensity.compact,
+                                icon: Icon(
+                                  Icons.edit_outlined,
+                                  size: 16,
+                                  color: n.textSecondary,
+                                ),
+                                onPressed: () => _openEditor(existing: a),
                               ),
-                              onPressed: () => _openEditor(existing: a),
-                            ),
-                            IconButton(
-                              tooltip: 'Delete Assignment',
-                              visualDensity: VisualDensity.compact,
-                              icon: Icon(
-                                Icons.delete_outline_rounded,
-                                size: 17,
-                                color: n.textMuted,
+                              IconButton(
+                                tooltip: 'Delete Assignment',
+                                visualDensity: VisualDensity.compact,
+                                icon: Icon(
+                                  Icons.delete_outline_rounded,
+                                  size: 17,
+                                  color: n.textMuted,
+                                ),
+                                onPressed: () => _confirmDelete(a),
                               ),
-                              onPressed: () => _confirmDelete(a),
-                            ),
+                            ],
                           ],
                         ),
                       ],

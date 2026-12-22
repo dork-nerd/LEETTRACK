@@ -156,9 +156,17 @@ void main() {
       expect(report, contains('DSA 50 Squad — Weekly Report (2026-W51)'));
       expect(report, contains('Aarav'));
 
-      final csv = ReportFormatter.buildWeeklyCsv([user], now: now);
-      expect(csv, contains('Username,Email,LeetCodeHandle'));
-      expect(csv, contains('Aarav,aarav@example.com,aarav_lc,admin,true,5,4'));
+      final csvNoEmail = ReportFormatter.buildWeeklyCsv([user], now: now);
+      expect(csvNoEmail, contains('Username,LeetCodeHandle,Role'));
+      expect(csvNoEmail, isNot(contains('aarav@example.com')));
+
+      final csvWithEmail = ReportFormatter.buildWeeklyCsv(
+        [user],
+        includeEmail: true,
+        now: now,
+      );
+      expect(csvWithEmail, contains('Username,Email,LeetCodeHandle'));
+      expect(csvWithEmail, contains('Aarav,aarav@example.com,aarav_lc,admin,true,5,4'));
     });
   });
 }

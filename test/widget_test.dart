@@ -4,9 +4,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:leettrack/main.dart';
 import 'package:leettrack/models/cohort_assignment.dart';
 import 'package:leettrack/models/cohort_config.dart';
+import 'package:leettrack/models/user_profile.dart';
 import 'package:leettrack/screens/auth_screen.dart';
 import 'package:leettrack/services/leetcode_lookup_service.dart';
 import 'package:leettrack/theme/app_theme.dart';
+import 'package:leettrack/utils/report_formatter.dart';
 import 'package:leettrack/widgets/leetcode_badges.dart';
 import 'package:leettrack/widgets/leetcode_progress_ring.dart';
 import 'package:leettrack/widgets/nothing_primitives.dart';
@@ -218,5 +220,62 @@ void main() {
     expect(targeted.completedCountFor(activeUids), 1);
     expect(targeted.pendingCountFor(activeUids), 1);
     expect(targeted.isOverdue, isTrue);
+  });
+
+  test('Lead, Co-Lead, and Member role helpers and CSV email privacy', () {
+    UserProfile makeUser(String uid, String role, String email) {
+      return UserProfile(
+        uid: uid,
+        username: 'User $uid',
+        email: email,
+        role: role,
+        isActive: true,
+        easyCount: 1,
+        mediumCount: 2,
+        hardCount: 0,
+        totalCount: 3,
+        currentStreak: 1,
+        longestStreak: 2,
+        lastSolvedDate: '2026-12-22',
+        weeklyKey: '2026-W52',
+        weeklyCount: 3,
+        weeklyDailyCounts: const {},
+        checklistPendingCount: 0,
+        createdAt: DateTime(2026, 12, 1),
+      );
+    }
+
+    final lead = makeUser('1', 'admin', 'lead@example.com');
+    final coLead = makeUser('2', 'colead', 'colead@example.com');
+    final member = makeUser('3', 'member', 'member@example.com');
+
+    expect(lead.isLead, isTrue);
+    expect(lead.isAdmin, isTrue);
+    expect(lead.isCoLead, isFalse);
+    expect(lead.hasConsoleAccess, isTrue);
+    expect(lead.roleLabel, 'LEAD');
+
+    expect(coLead.isLead, isFalse);
+    expect(coLead.isAdmin, isFalse);
+    expect(coLead.isCoLead, isTrue);
+    expect(coLead.hasConsoleAccess, isTrue);
+    expect(coLead.roleLabel, 'CO-LEAD');
+
+    expect(member.isLead, isFalse);
+    expect(member.isCoLead, isFalse);
+    expect(member.hasConsoleAccess, isFalse);
+    expect(member.roleLabel, 'MEMBER');
+
+    final csvWithoutEmails =
+        ReportFormatter.buildWeeklyCsv([lead, coLead, member]);
+    expect(csvWithoutEmails, isNot(contains('Email')));
+    expect(csvWithoutEmails, isNot(contains('member@example.com')));
+
+    final csvWithEmails = ReportFormatter.buildWeeklyCsv(
+      [lead, coLead, member],
+      includeEmail: true,
+    );
+    expect(csvWithEmails, contains('Email'));
+    expect(csvWithEmails, contains('member@example.com'));
   });
 }

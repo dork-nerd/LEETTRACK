@@ -285,11 +285,14 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
     nameCtrl.dispose();
   }
 
-  List<UserProfile> _applyDirectoryFilters(List<UserProfile> allMembers) {
+  List<UserProfile> _applyDirectoryFilters(
+    List<UserProfile> allMembers, {
+    required bool canSearchEmail,
+  }) {
     final matchingSearch = allMembers.where((m) {
       if (_query.isEmpty) return true;
       return m.username.toLowerCase().contains(_query) ||
-          m.email.toLowerCase().contains(_query) ||
+          (canSearchEmail && m.email.toLowerCase().contains(_query)) ||
           (m.leetcodeHandle?.toLowerCase().contains(_query) ?? false);
     });
 
@@ -343,11 +346,14 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
     final cohortAsync = ref.watch(cohortConfigProvider);
     final cohort = cohortAsync.valueOrNull;
 
+    final viewer = ref.watch(currentUserProfileProvider).valueOrNull;
+    final isLead = viewer?.isAdmin ?? false;
+
     return Scaffold(
       resizeToAvoidBottomInset: false,
-      appBar: const LeetCodeTopBar(
-        title: 'Admin',
-        subtitle: 'COHORT CONSOLE',
+      appBar: LeetCodeTopBar(
+        title: isLead ? 'Lead' : 'Co-Lead',
+        subtitle: isLead ? 'ADMIN CONSOLE' : 'CO-LEAD CONSOLE',
       ),
       body: membersAsync.when(
         loading: () => const LeetCodeLoadingSkeleton(itemCount: 5),
@@ -369,7 +375,10 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
             (sum, m) => sum + m.effectiveWeeklyCount(),
           );
 
-          final directory = _applyDirectoryFilters(members);
+          final directory = _applyDirectoryFilters(
+            members,
+            canSearchEmail: isLead,
+          );
 
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 260),
@@ -450,12 +459,15 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
                                     ],
                                   ),
                                 ),
-                                IconButton(
-                                  tooltip: 'Edit Cohort Name & Capacity',
-                                  icon:
-                                      Icon(Icons.tune_rounded, color: n.accent),
-                                  onPressed: () => _editCohortDialog(cohort),
-                                ),
+                                if (isLead)
+                                  IconButton(
+                                    tooltip: 'Edit Cohort Name & Capacity',
+                                    icon: Icon(
+                                      Icons.tune_rounded,
+                                      color: n.accent,
+                                    ),
+                                    onPressed: () => _editCohortDialog(cohort),
+                                  ),
                               ],
                             ),
                             const SizedBox(height: 10),
@@ -506,62 +518,65 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
                                       color: n.textSecondary,
                                     ),
                                   ),
-                                  IconButton(
-                                    tooltip: 'Regenerate Invite Code',
-                                    onPressed: _updatingCohort
-                                        ? null
-                                        : _regenerateInviteCode,
-                                    icon: Icon(
-                                      Icons.refresh_rounded,
-                                      size: 19,
-                                      color: n.accent,
+                                  if (isLead)
+                                    IconButton(
+                                      tooltip: 'Regenerate Invite Code',
+                                      onPressed: _updatingCohort
+                                          ? null
+                                          : _regenerateInviteCode,
+                                      icon: Icon(
+                                        Icons.refresh_rounded,
+                                        size: 19,
+                                        color: n.accent,
+                                      ),
                                     ),
-                                  ),
                                 ],
                               ),
                             ),
-                            const SizedBox(height: 12),
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        'REGISTRATION OPEN',
-                                        style: AppTheme.mono(
-                                          color: n.textPrimary,
-                                          fontSize: 11.5,
-                                          fontWeight: FontWeight.w700,
+                            if (isLead) ...[
+                              const SizedBox(height: 12),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          'REGISTRATION OPEN',
+                                          style: AppTheme.mono(
+                                            color: n.textPrimary,
+                                            fontSize: 11.5,
+                                            fontWeight: FontWeight.w700,
+                                          ),
                                         ),
-                                      ),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        cohort.isRegistrationOpen
-                                            ? 'Invite code sign-ups enabled'
-                                            : 'New cohort joins paused',
-                                        style: TextStyle(
-                                          color: n.textMuted,
-                                          fontSize: 12,
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          cohort.isRegistrationOpen
+                                              ? 'Invite code sign-ups enabled'
+                                              : 'New cohort joins paused',
+                                          style: TextStyle(
+                                            color: n.textMuted,
+                                            fontSize: 12,
+                                          ),
                                         ),
-                                      ),
-                                    ],
+                                      ],
+                                    ),
                                   ),
-                                ),
-                                NothingSwitch(
-                                  value: cohort.isRegistrationOpen,
-                                  onChanged: (val) async {
-                                    await ref
-                                        .read(firebaseServiceProvider)
-                                        .updateCohortSettings(
-                                          isRegistrationOpen: val,
-                                          maxMembers: cohort.maxMembers,
-                                        );
-                                  },
-                                ),
-                              ],
-                            ),
+                                  NothingSwitch(
+                                    value: cohort.isRegistrationOpen,
+                                    onChanged: (val) async {
+                                      await ref
+                                          .read(firebaseServiceProvider)
+                                          .updateCohortSettings(
+                                            isRegistrationOpen: val,
+                                            maxMembers: cohort.maxMembers,
+                                          );
+                                    },
+                                  ),
+                                ],
+                              ),
+                            ],
                             const SizedBox(height: 14),
                             Row(
                               children: [
@@ -589,7 +604,10 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
                                   height: 44,
                                   fontSize: 11,
                                   onPressed: () => _copyText(
-                                    ReportFormatter.buildWeeklyCsv(members),
+                                    ReportFormatter.buildWeeklyCsv(
+                                      members,
+                                      includeEmail: isLead,
+                                    ),
                                     'CSV report',
                                   ),
                                 ),
@@ -604,11 +622,12 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
                 delayMs: 80,
                 child: CohortPlanAdminSection(
                   activeMembers: activeMembers,
-                  adminProfile: ref.watch(currentUserProfileProvider).valueOrNull,
+                  adminProfile: viewer,
+                  canManage: isLead,
                 ),
               ),
               const SizedBox(height: 18),
-              if (cohort != null) ...[
+              if (isLead && cohort != null) ...[
                 const LeetCodeSectionHeader(title: 'Email Access Control'),
                 const SizedBox(height: 4),
                 NothingSlideIn(
@@ -658,7 +677,9 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
                 onChanged: (v) =>
                     setState(() => _query = v.trim().toLowerCase()),
                 decoration: InputDecoration(
-                  hintText: 'Search username, email, or LeetCode handle...',
+                  hintText: isLead
+                      ? 'Search username, email, or LeetCode handle...'
+                      : 'Search username or LeetCode handle...',
                   prefixIcon: Icon(
                     Icons.search_rounded,
                     color: n.textMuted,
@@ -1147,15 +1168,15 @@ class _AdminMemberRow extends StatelessWidget {
                           ),
                         ),
                       ),
-                      if (member.isAdmin) ...[
+                      if (member.hasConsoleAccess) ...[
                         const SizedBox(width: 6),
-                        const LeetAdminBadge(),
+                        LeetRoleBadge(role: member.role),
                       ],
                     ],
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    'LAST AC: ${member.lastSolvedDate ?? "NEVER"}  â€¢  WK: $weekly',
+                    'LAST AC: ${member.lastSolvedDate ?? "NEVER"}  •  WK: $weekly',
                     style: AppTheme.mono(color: n.textMuted, fontSize: 10),
                   ),
                   const SizedBox(height: 6),
