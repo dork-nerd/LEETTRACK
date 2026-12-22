@@ -67,21 +67,76 @@ class _MemberProfileSheetState extends ConsumerState<MemberProfileSheet> {
     }
   }
 
-  Future<void> _toggleAdmin(UserProfile member) async {
+  Future<void> _toggleCoLead(UserProfile member) async {
+    final service = ref.read(firebaseServiceProvider);
+    if (member.isCoLead) {
+      setState(() => _busyAction = true);
+      try {
+        await service.removeCoLead(targetUid: member.uid);
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('${member.username} is now a Member.')),
+          );
+          Navigator.of(context).pop();
+        }
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Failed to update role: $e')),
+          );
+        }
+      } finally {
+        if (mounted) setState(() => _busyAction = false);
+      }
+      return;
+    }
+
+    // Check if another member currently holds the single Co-Lead slot.
+    final allMembers =
+        ref.read(allMembersForAdminProvider).valueOrNull ?? const [];
+    UserProfile? currentCoLead;
+    for (final m in allMembers) {
+      if (m.isCoLead && m.uid != member.uid) {
+        currentCoLead = m;
+        break;
+      }
+    }
+
+    if (currentCoLead != null) {
+      final confirm = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Replace Current Co-Lead?'),
+          content: Text(
+            'Only one Co-Lead is allowed at a time.\n\n'
+            '${currentCoLead!.username} will be changed back to Member and '
+            '${member.username} will become the new Co-Lead.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('CANCEL'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: const Text('REPLACE CO-LEAD'),
+            ),
+          ],
+        ),
+      );
+      if (confirm != true) return;
+    }
+
     setState(() => _busyAction = true);
     try {
-      final newRole = member.isAdmin ? 'member' : 'admin';
-      await ref.read(firebaseServiceProvider).updateMemberRole(
-            targetUid: member.uid,
-            newRole: newRole,
-          );
+      final replaced = await service.assignCoLead(targetUid: member.uid);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              newRole == 'admin'
-                  ? '${member.username} promoted to Admin'
-                  : '${member.username} demoted to Member',
+              replaced != null
+                  ? '${member.username} is now Co-Lead (replaced $replaced).'
+                  : '${member.username} promoted to Co-Lead.',
             ),
           ),
         );
@@ -90,7 +145,7 @@ class _MemberProfileSheetState extends ConsumerState<MemberProfileSheet> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to update role: $e')),
+          SnackBar(content: Text('Failed to assign Co-Lead: $e')),
         );
       }
     } finally {
@@ -184,9 +239,9 @@ class _MemberProfileSheetState extends ConsumerState<MemberProfileSheet> {
                               ),
                             ),
                           ),
-                          if (member.isAdmin) ...[
+                          if (member.hasConsoleAccess) ...[
                             const SizedBox(width: 8),
-                            const LeetAdminBadge(),
+                            LeetRoleBadge(role: member.role),
                           ],
                           if (!member.isActive) ...[
                             const SizedBox(width: 8),
@@ -278,91 +333,110 @@ class _MemberProfileSheetState extends ConsumerState<MemberProfileSheet> {
             ),
             if (widget.isAdminInspector) ...[
               const SizedBox(height: 14),
-              LeetCodeCard(
-                backgroundColor: n.recessed,
-                borderColor: n.accent.withValues(alpha: 0.45),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'ADMIN INSPECTOR',
-                      style: AppTheme.mono(
-                        color: n.accent,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      'EMAIL: ${member.email}',
-                      style: AppTheme.mono(
-                        color: n.textSecondary,
-                        fontSize: 11,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Builder(
-                      builder: (_) {
-                        final assignments =
-                            ref.watch(cohortAssignmentsProvider).valueOrNull ??
-                                const [];
-                        final assigned = assignments
-                            .where((a) => a.isAssignedTo(member.uid))
-                            .toList();
-                        final doneCount = assigned
-                            .where((a) => a.isCompletedBy(member.uid))
-                            .length;
-                        return Text(
-                          'COHORT PLAN: $doneCount/${assigned.length} DONE  •  LAST AC: ${member.lastSolvedDate ?? "NEVER"}',
+              Builder(
+                builder: (_) {
+                  final viewer =
+                      ref.watch(currentUserProfileProvider).valueOrNull;
+                  final viewerIsLead = viewer?.isAdmin ?? false;
+                  final canSeeEmail =
+                      viewerIsLead || member.uid == currentUid;
+
+                  return LeetCodeCard(
+                    backgroundColor: n.recessed,
+                    borderColor: n.accent.withValues(alpha: 0.45),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          viewerIsLead
+                              ? 'LEAD INSPECTOR'
+                              : 'CO-LEAD INSPECTOR',
                           style: AppTheme.mono(
-                            color: n.textSecondary,
+                            color: n.accent,
                             fontSize: 11,
+                            fontWeight: FontWeight.w700,
                           ),
-                        );
-                      },
-                    ),
-                    if (member.uid != currentUid) ...[
-                      const SizedBox(height: 12),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: NothingPillButton(
-                              label: member.isAdmin ? 'DEMOTE' : 'MAKE ADMIN',
-                              icon: member.isAdmin
-                                  ? Icons.shield_outlined
-                                  : Icons.shield_rounded,
-                              variant: NothingPillVariant.secondary,
-                              height: 42,
-                              fontSize: 10.5,
-                              onPressed: _busyAction
-                                  ? null
-                                  : () => _toggleAdmin(member),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: NothingPillButton(
-                              label: member.isActive
-                                  ? 'DEACTIVATE'
-                                  : 'REACTIVATE',
-                              icon: member.isActive
-                                  ? Icons.person_off_rounded
-                                  : Icons.person_add_alt_1_rounded,
-                              variant: member.isActive
-                                  ? NothingPillVariant.accent
-                                  : NothingPillVariant.primary,
-                              height: 42,
-                              fontSize: 10.5,
-                              onPressed: _busyAction
-                                  ? null
-                                  : () => _toggleActive(member),
+                        ),
+                        if (canSeeEmail) ...[
+                          const SizedBox(height: 6),
+                          Text(
+                            'EMAIL: ${member.email}',
+                            style: AppTheme.mono(
+                              color: n.textSecondary,
+                              fontSize: 11,
                             ),
                           ),
                         ],
-                      ),
-                    ],
-                  ],
-                ),
+                        const SizedBox(height: 4),
+                        Builder(
+                          builder: (_) {
+                            final assignments = ref
+                                    .watch(cohortAssignmentsProvider)
+                                    .valueOrNull ??
+                                const [];
+                            final assigned = assignments
+                                .where((a) => a.isAssignedTo(member.uid))
+                                .toList();
+                            final doneCount = assigned
+                                .where((a) => a.isCompletedBy(member.uid))
+                                .length;
+                            return Text(
+                              'COHORT PLAN: $doneCount/${assigned.length} DONE  •  LAST AC: ${member.lastSolvedDate ?? "NEVER"}',
+                              style: AppTheme.mono(
+                                color: n.textSecondary,
+                                fontSize: 11,
+                              ),
+                            );
+                          },
+                        ),
+                        if (viewerIsLead &&
+                            member.uid != currentUid &&
+                            !member.isAdmin) ...[
+                          const SizedBox(height: 12),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: NothingPillButton(
+                                  label: member.isCoLead
+                                      ? 'REMOVE CO-LEAD'
+                                      : 'MAKE CO-LEAD',
+                                  icon: member.isCoLead
+                                      ? Icons.shield_outlined
+                                      : Icons.shield_rounded,
+                                  variant: NothingPillVariant.secondary,
+                                  height: 42,
+                                  fontSize: 10,
+                                  onPressed: _busyAction
+                                      ? null
+                                      : () => _toggleCoLead(member),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: NothingPillButton(
+                                  label: member.isActive
+                                      ? 'DEACTIVATE'
+                                      : 'REACTIVATE',
+                                  icon: member.isActive
+                                      ? Icons.person_off_rounded
+                                      : Icons.person_add_alt_1_rounded,
+                                  variant: member.isActive
+                                      ? NothingPillVariant.accent
+                                      : NothingPillVariant.primary,
+                                  height: 42,
+                                  fontSize: 10,
+                                  onPressed: _busyAction
+                                      ? null
+                                      : () => _toggleActive(member),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ],
+                    ),
+                  );
+                },
               ),
             ],
             const SizedBox(height: 16),

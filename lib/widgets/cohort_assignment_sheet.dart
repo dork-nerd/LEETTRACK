@@ -549,14 +549,26 @@ class _CohortAssignmentSheetState extends ConsumerState<CohortAssignmentSheet> {
                                             crossAxisAlignment:
                                                 CrossAxisAlignment.start,
                                             children: [
-                                              Text(
-                                                m.username,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: TextStyle(
-                                                  color: n.textPrimary,
-                                                  fontSize: 13,
-                                                  fontWeight: FontWeight.w600,
-                                                ),
+                                              Row(
+                                                children: [
+                                                  Flexible(
+                                                    child: Text(
+                                                      m.username,
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
+                                                      style: TextStyle(
+                                                        color: n.textPrimary,
+                                                        fontSize: 13,
+                                                        fontWeight:
+                                                            FontWeight.w600,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                  if (m.hasConsoleAccess) ...[
+                                                    const SizedBox(width: 6),
+                                                    LeetRoleBadge(role: m.role),
+                                                  ],
+                                                ],
                                               ),
                                               if (m.leetcodeHandle != null)
                                                 Text(

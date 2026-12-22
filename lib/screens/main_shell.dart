@@ -108,17 +108,17 @@ class _MainShellState extends ConsumerState<MainShell> {
       return _MandatoryHandleGate(uid: profile.uid);
     }
 
-    final isAdmin = profile?.isAdmin ?? false;
-    final sections = _sectionsForRole(isAdmin);
+    final hasConsole = profile?.hasConsoleAccess ?? false;
+    final sections = _sectionsForRole(hasConsole);
     final rawSection = ref.watch(activeSectionProvider);
     final activeSection =
-        (!isAdmin && rawSection == AppSection.admin)
+        (!hasConsole && rawSection == AppSection.admin)
             ? AppSection.progress
             : rawSection;
 
     ref.listen<AppSection>(activeSectionProvider, (prev, next) {
       final safeTarget =
-          (!isAdmin && next == AppSection.admin) ? AppSection.progress : next;
+          (!hasConsole && next == AppSection.admin) ? AppSection.progress : next;
       _slideToSection(safeTarget, sections);
     });
 

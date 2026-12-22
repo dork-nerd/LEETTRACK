@@ -52,7 +52,11 @@ abstract final class ReportFormatter {
     return buf.toString().trimRight();
   }
 
-  static String buildWeeklyCsv(List<UserProfile> members, {DateTime? now}) {
+  static String buildWeeklyCsv(
+    List<UserProfile> members, {
+    bool includeEmail = false,
+    DateTime? now,
+  }) {
     final sorted = [...members]..sort(
         (a, b) =>
             b.effectiveWeeklyCount(now).compareTo(a.effectiveWeeklyCount(now)),
@@ -60,13 +64,15 @@ abstract final class ReportFormatter {
 
     final buf = StringBuffer()
       ..writeln(
-        'Username,Email,LeetCodeHandle,Role,IsActive,WeeklyCount,CurrentStreak,LongestStreak,Easy,Medium,Hard,Total,LastSolvedDate,ChecklistPending',
+        includeEmail
+            ? 'Username,Email,LeetCodeHandle,Role,IsActive,WeeklyCount,CurrentStreak,LongestStreak,Easy,Medium,Hard,Total,LastSolvedDate'
+            : 'Username,LeetCodeHandle,Role,IsActive,WeeklyCount,CurrentStreak,LongestStreak,Easy,Medium,Hard,Total,LastSolvedDate',
       );
 
     for (final m in sorted) {
       buf.writeln([
         _csvEscape(m.username),
-        _csvEscape(m.email),
+        if (includeEmail) _csvEscape(m.email),
         _csvEscape(m.leetcodeHandle ?? ''),
         m.role,
         m.isActive,
@@ -78,7 +84,6 @@ abstract final class ReportFormatter {
         m.hardCount,
         m.totalCount,
         m.lastSolvedDate ?? '',
-        m.checklistPendingCount,
       ].join(','));
     }
 

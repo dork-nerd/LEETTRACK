@@ -35,7 +35,7 @@ class UserProfile {
   final String username;
   final String email;
   final String? leetcodeHandle;
-  final String role; // "admin" | "member"
+  final String role; // "admin" (Lead) | "colead" | "member"
   final bool isActive;
   final int easyCount;
   final int mediumCount;
@@ -50,7 +50,19 @@ class UserProfile {
   final int checklistPendingCount;
   final DateTime createdAt;
 
+  /// Lead (stored as `"admin"` for backward compatibility).
   bool get isAdmin => role == 'admin';
+
+  bool get isLead => role == 'admin';
+
+  bool get isCoLead => role == 'colead';
+
+  /// Both Lead and Co-Lead can access the Console tab (with different permissions).
+  bool get hasConsoleAccess => isAdmin || isCoLead;
+
+  String get roleLabel => isAdmin
+      ? 'LEAD'
+      : (isCoLead ? 'CO-LEAD' : 'MEMBER');
 
   int effectiveStreak([DateTime? now]) => StreakCalculator.effectiveCurrentStreak(
         storedStreak: currentStreak,
